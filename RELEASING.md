@@ -10,11 +10,12 @@ This project is published to PyPI as `mft` using `maturin` + GitHub Actions.
 
 1. Pick the version. While on 0.x, a breaking change or a new feature bumps the minor version
    and fixes alone bump the patch version.
-2. Open a `chore(release): X.Y.Z` PR that bumps `version` in `Cargo.toml`, commits the refreshed
-   `Cargo.lock` (`cargo check` updates it; CI and the `make` targets build with `--locked`), and renames
-   `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`; that section becomes the
-   GitHub release's notes, and CI fails the PR without it. If it needs a new `mft` crate,
-   release that first and point the dependency at the crates.io version.
+2. Open a `chore(release): X.Y.Z` PR. It bumps `version` in `Cargo.toml` and commits the
+   refreshed `Cargo.lock` (`cargo check` updates it; CI and the `make` targets build with
+   `--locked`). In `CHANGELOG.md` it adds a `## [X.Y.Z] - YYYY-MM-DD` heading directly under
+   `## [Unreleased]`, which stays as an empty heading for the next pull request. The new section
+   becomes the GitHub release's notes, and CI fails the PR without it. If the release needs a
+   new `mft` crate, release that first and point the dependency at the crates.io version.
 3. Merge it.
 
 The merge runs `.github/workflows/auto-tag.yml`. It sees a `Cargo.toml` version with no tag,

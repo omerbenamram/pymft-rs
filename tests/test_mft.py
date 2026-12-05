@@ -410,6 +410,22 @@ def mft_with_a_bad_attribute(sample_mft: Path, tmp_path: Path) -> Path:
     return path
 
 
+def test_a_timestamp_past_the_year_9999_is_the_latest_datetime(sample_mft: Path):
+    """Windows takes file times up to the year 30828, which `datetime` can't hold."""
+    data = bytearray(sample_mft.read_bytes())
+    created = resident_content_offset(data, 0, 0x10)
+    data[created : created + 8] = (0x7000000000000000).to_bytes(8, "little")
+
+    with pytest.warns(UserWarning, match="past the supported range"):
+        entry = PyMftParser(io.BytesIO(data)).get_entry(0)
+        created = attribute_content(entry, 0x10).created
+
+    assert created == datetime.datetime(
+        9999, 12, 30, 22, 0, 0, 999999, tzinfo=datetime.timezone.utc
+    )
+    assert entry.full_path == "$MFT"
+
+
 def test_a_bad_entry_raises_and_iteration_goes_on(mft_with_a_bad_entry: Path):
     entries = PyMftParser(str(mft_with_a_bad_entry)).entries()
 
@@ -672,6 +688,12 @@ def attribute_offset(data: bytes, entry_id: int, type_code: int) -> int:
     return offset
 
 
+def resident_content_offset(data: bytes, entry_id: int, type_code: int) -> int:
+    """Where the content of the first attribute of this type starts, when it is resident."""
+    attribute = attribute_offset(data, entry_id, type_code)
+    return attribute + int.from_bytes(data[attribute + 0x14 : attribute + 0x16], "little")
+
+
 class CountingReads(io.BytesIO):
     reads = 0
 
@@ -706,10 +728,7 @@ def test_file_size_with_a_list_that_does_not_name_the_records(sample_mft: Path):
     # every record, once.
     data = bytearray(sample_mft.read_bytes())
     for entry_id in (3498, 3499):
-        attribute_list = attribute_offset(data, entry_id, 0x20)
-        value = attribute_list + int.from_bytes(
-            data[attribute_list + 0x14 : attribute_list + 0x16], "little"
-        )
+        value = resident_content_offset(data, entry_id, 0x20)
         data[value + 4 : value + 6] = b"\0\0"  # The first entry's length.
 
     source = CountingReads(bytes(data))
