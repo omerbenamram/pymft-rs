@@ -11,8 +11,9 @@ This project is published to PyPI as `mft` using `maturin` + GitHub Actions.
 1. Pick the version. While on 0.x, a breaking change or a new feature bumps the minor version
    and fixes alone bump the patch version.
 2. Open a `chore(release): X.Y.Z` PR that bumps `version` in `Cargo.toml`, commits the refreshed
-   `Cargo.lock` (`cargo check` updates it; CI and the `make` targets build with `--locked`), and renames
-   `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`; that section becomes the
+   `Cargo.lock` (`cargo check` updates it; CI and the `make` targets build with `--locked`), and adds a
+   `## [X.Y.Z] - YYYY-MM-DD` heading under `## [Unreleased]` in `CHANGELOG.md`, so that
+   `## [Unreleased]` stays, empty, for the next pull request; the new section becomes the
    GitHub release's notes, and CI fails the PR without it. If it needs a new `mft` crate,
    release that first and point the dependency at the crates.io version.
 3. Merge it.

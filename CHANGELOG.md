@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-05
+
+This release adds bodyfile output and `$DATA` stream export, makes parsers and iterators safe to
+share between threads, and moves to mft 0.11.0, which fixes several wrong paths, timestamps and
+directory listings.
+
 ### Added
 
 - `mft.__version__`.
@@ -26,6 +32,15 @@ and this project adheres to
 
 ### Changed
 
+- Built on mft 0.11.0 (it was 0.9.2). mft no longer depends on `winstructs` or `chrono`, so
+  neither is compiled into the wheels. These fixes of mft 0.11.0 change what the parser returns:
+  - A name that the host would read as an absolute path (`/etc` on Unix, `C:x` or `\x` on
+    Windows) no longer replaces the directories above it in `full_path`.
+  - A file with a timestamp past the year 9999 keeps its name, path and other timestamps. Such a
+    timestamp reads as `9999-12-30T22:00:00.9999999Z`.
+  - A directory's `$INDEX_ROOT` entries no longer stop at the first one that references MFT
+    entry 0, so `index_entries` of a small root directory lists every name.
+  - A zeroed (never used) record has the entry number it was read as, where it had 0.
 - `PyMftParser` is no longer an `Iterator` to `isinstance`: its `__next__`, which only raised
   `NotImplementedError`, is gone. `next(parser)` raises `TypeError`. Iterating over the parser
   works as before.
