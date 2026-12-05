@@ -282,8 +282,9 @@ pub fn date_to_pyobject(date: &Timestamp) -> PyResult<Py<PyAny>> {
 
         // Truncate to whole microseconds first (toward zero, like `as_microsecond`), so values
         // before 1970 round the same way the previous `epoch + timedelta(microseconds=...)` did.
-        let micros = Timestamp::from_microsecond(date.as_microsecond())
-            .expect("truncating toward the epoch stays in range");
+        // `Timestamp::MAX`, which mft gives for a time past the year 9999, is out of range once it
+        // is truncated. It is positive, so the division below truncates it the same way.
+        let micros = Timestamp::from_microsecond(date.as_microsecond()).unwrap_or(*date);
         let dt = Offset::UTC.to_datetime(micros);
         let dt = datetime.bind(py).call1((
             dt.year(),

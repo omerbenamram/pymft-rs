@@ -410,6 +410,25 @@ def mft_with_a_bad_attribute(sample_mft: Path, tmp_path: Path) -> Path:
     return path
 
 
+def test_a_timestamp_past_the_year_9999_is_the_latest_datetime(sample_mft: Path):
+    """Windows takes file times up to the year 30828, which `datetime` can't hold."""
+    data = bytearray(sample_mft.read_bytes())
+    standard_information = int.from_bytes(data[0x14:0x16], "little")
+    content = standard_information + int.from_bytes(
+        data[standard_information + 0x14 : standard_information + 0x16], "little"
+    )
+    data[content : content + 8] = (0x7000000000000000).to_bytes(8, "little")
+
+    with pytest.warns(UserWarning, match="past the supported range"):
+        entry = PyMftParser(io.BytesIO(data)).get_entry(0)
+        created = attribute_content(entry, 0x10).created
+
+    assert created == datetime.datetime(
+        9999, 12, 30, 22, 0, 0, 999999, tzinfo=datetime.timezone.utc
+    )
+    assert entry.full_path == "$MFT"
+
+
 def test_a_bad_entry_raises_and_iteration_goes_on(mft_with_a_bad_entry: Path):
     entries = PyMftParser(str(mft_with_a_bad_entry)).entries()
 
