@@ -67,3 +67,7 @@ has nothing of the version, and the run ends as failed.
    have passed. `publish.yml` refuses a release that lacks a macOS wheel, and skips a file that
    PyPI already has. Ask Omer before this step: it uses his Mac, and it publishes wheels that
    GitHub did not build.
+
+If `publish.yml` itself fails on the tag, fix it on `master` and publish from there:
+`gh workflow run publish.yml -f tag=vX.Y.Z`. It publishes like a run on the tag, so it needs the
+same go-ahead.

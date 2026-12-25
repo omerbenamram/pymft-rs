@@ -180,10 +180,9 @@ jobs:
           name: sdist
           path: dist
 
-  # Does not wait for the macOS wheels: GitHub sometimes has no Mac for a job, and cancels the job
-  # after 15 minutes. release-macos and publish-macos add them.
-  # PyPI is not here: it gets a version all at once, in `publish`, when the macOS wheels are on
-  # the GitHub release too. This job does not wait for a Mac.
+  # Does not wait for the macOS wheels: GitHub sometimes has no Mac for a job. `release-macos`
+  # adds them. PyPI is not here: it gets a version all at once, in `publish`, when the macOS
+  # wheels are on the GitHub release too.
   release:
     name: GitHub release
     runs-on: ubuntu-latest

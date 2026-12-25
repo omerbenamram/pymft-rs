@@ -1,8 +1,8 @@
 name: Publish to PyPI
 
-# Publishes the wheels and the sdist of the tag's GitHub release to PyPI. ci.yml calls this once
-# the wheels from GitHub's Macs are on the release. When GitHub had no Mac, add wheels from
-# another one and run this on the tag: RELEASING.md says how.
+# Publishes the wheels and the sdist of a GitHub release to PyPI. ci.yml calls this once the
+# wheels from GitHub's Macs are on the release. When GitHub had no Mac, add wheels from another
+# one and run this on the tag: RELEASING.md says how.
 #
 # PyPI gets a version all at once, and cannot be undone. A version that is there without its
 # macOS wheels breaks projects with a lock file: `uv lock` and Poetry take the newest version
@@ -10,6 +10,9 @@ name: Publish to PyPI
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to publish. Leave empty on a run that is on the tag itself.
 
 permissions:
   contents: read
@@ -23,7 +26,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release download "$GITHUB_REF_NAME" --dir dist --pattern '*.whl' --pattern '*.tar.gz'
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release download "$TAG" --dir dist --pattern '*.whl' --pattern '*.tar.gz'
       # A wheel is named <package>-<version>-<python>-<abi>-<platform>.whl.
       - name: Check that every Python with a Linux wheel has a macOS wheel
         run: |
