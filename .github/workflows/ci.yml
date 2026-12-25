@@ -147,42 +147,21 @@ jobs:
       - run: pip install --no-index --find-links ./dist mft
       - run: pytest
 
+  # One job for both wheels, so that it needs one Mac: GitHub is often short of them.
   macos:
     runs-on: macos-15
-    # universal2 cross-compiles the x86_64 half; PyO3 needs the version (and
-    # the trailing 't', see linux-cross) since it cannot run that interpreter.
-    # build.rs checks both halves against MFT_EXPECT_PYTHON.
-    env:
-      PYO3_CROSS_PYTHON_VERSION: ${{ matrix.python }}
-      MFT_EXPECT_PYTHON: ${{ matrix.python }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.10", "3.14t"]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - uses: PyO3/maturin-action@v1
-        with:
-          maturin-version: "v1.15.0"
-          command: build
-          # maturin v1 uses a synthetic target triple for universal2
-          args: --release --locked -o dist --interpreter python --target universal2-apple-darwin
-      - name: Verify wheel ABI
-        run: python scripts/check_wheel_abi.py "${{ matrix.python }}"
+      - uses: astral-sh/setup-uv@v10.3.2
+      - name: Build, check and test the wheels
+        run: scripts/build_macos_wheels.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: wheels-macos-${{ matrix.python }}
+          # Not `wheels-*`, which the release job takes: it does not wait for this job.
+          name: macos-wheels
           path: dist
-      - run: pip install -U pytest
-      - run: pip install --no-index --find-links ./dist mft
-      - run: pytest
 
   sdist:
     runs-on: ubuntu-latest
@@ -198,11 +177,14 @@ jobs:
           name: sdist
           path: dist
 
+  # Does not wait for the macOS wheels: GitHub sometimes has no Mac for a job. `release-macos`
+  # adds them. PyPI is not here: it gets a version all at once, in `publish`, when the macOS
+  # wheels are on the GitHub release too.
   release:
-    name: Release
+    name: GitHub release
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [lint, linux, linux-cross, windows, macos, sdist]
+    needs: [lint, linux, linux-cross, windows, sdist]
     permissions:
       contents: write
     steps:
@@ -212,8 +194,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: wheels-*
           merge-multiple: true
-      # Before PyPI, which can't be undone.
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
       - name: Publish GitHub releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -234,8 +220,37 @@ jobs:
             gh release create "$TAG" "${FILES[@]}" --verify-tag --title "$TAG" \
               --notes-file notes.md --latest="$LATEST"
           done
-      - uses: astral-sh/setup-uv@v10.3.2
-      - name: Publish to PyPI
-        env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
-        run: uv publish --check-url https://pypi.org/simple/ ./dist/*
+
+  release-macos:
+    name: Add the macOS wheels to the GitHub release
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [release, macos]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-wheels
+          path: dist
+      # A wheel that is on the release stays as it is: it may have come from another Mac, as
+      # RELEASING.md describes, and PyPI may already have it.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          released=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          for file in dist/*.whl; do
+            if grep -qxF "${file#dist/}" <<<"$released"; then
+              echo "${file#dist/} is already on the release."
+            else
+              gh release upload "$GITHUB_REF_NAME" "$file"
+            fi
+          done
+
+  publish:
+    name: Publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: release-macos
+    uses: ./.github/workflows/publish.yml
+    secrets: inherit
