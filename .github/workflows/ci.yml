@@ -147,23 +147,20 @@ jobs:
       - run: pip install --no-index --find-links ./dist mft
       - run: pytest
 
+  # One job for both wheels, so that it needs one Mac: GitHub is often short of them.
   macos:
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.10", "3.14t"]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: astral-sh/setup-uv@v10.3.2
-      - name: Build, check and test the wheel
-        run: scripts/build_macos_wheel.sh "${{ matrix.python }}"
+      - name: Build, check and test the wheels
+        run: scripts/build_macos_wheels.sh
       - uses: actions/upload-artifact@v7
         with:
           # Not `wheels-*`, which the release job takes: it does not wait for this job.
-          name: macos-wheels-${{ matrix.python }}
+          name: macos-wheels
           path: dist
 
   sdist:
@@ -234,9 +231,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: macos-wheels
           path: dist
-          pattern: macos-wheels-*
-          merge-multiple: true
       # A wheel that is on the release stays as it is: it may have come from another Mac, as
       # RELEASING.md describes, and PyPI may already have it.
       - env:
