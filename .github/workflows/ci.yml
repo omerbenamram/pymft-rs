@@ -149,40 +149,22 @@ jobs:
 
   macos:
     runs-on: macos-15
-    # universal2 cross-compiles the x86_64 half; PyO3 needs the version (and
-    # the trailing 't', see linux-cross) since it cannot run that interpreter.
-    # build.rs checks both halves against MFT_EXPECT_PYTHON.
-    env:
-      PYO3_CROSS_PYTHON_VERSION: ${{ matrix.python }}
-      MFT_EXPECT_PYTHON: ${{ matrix.python }}
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.14t"]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - uses: PyO3/maturin-action@v1
-        with:
-          maturin-version: "v1.15.0"
-          command: build
-          # maturin v1 uses a synthetic target triple for universal2
-          args: --release --locked -o dist --interpreter python --target universal2-apple-darwin
-      - name: Verify wheel ABI
-        run: python scripts/check_wheel_abi.py "${{ matrix.python }}"
+      - uses: astral-sh/setup-uv@v10.3.2
+      - name: Build, check and test the wheel
+        run: scripts/build_macos_wheel.sh "${{ matrix.python }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: wheels-macos-${{ matrix.python }}
+          # Not `wheels-*`, which the release job takes: it does not wait for this job.
+          name: macos-wheels-${{ matrix.python }}
           path: dist
-      - run: pip install -U pytest
-      - run: pip install --no-index --find-links ./dist mft
-      - run: pytest
 
   sdist:
     runs-on: ubuntu-latest
@@ -198,11 +180,13 @@ jobs:
           name: sdist
           path: dist
 
+  # Does not wait for the macOS wheels: GitHub sometimes has no Mac for a job, and cancels the job
+  # after 15 minutes. release-macos and publish-macos add them.
   release:
     name: Release
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [lint, linux, linux-cross, windows, macos, sdist]
+    needs: [lint, linux, linux-cross, windows, sdist]
     permissions:
       contents: write
     steps:
@@ -212,7 +196,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: wheels-*
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: sdist
       # Before PyPI, which can't be undone.
       - name: Publish GitHub releases
         env:
@@ -228,14 +217,40 @@ jobs:
             if grep -qxF "$TAG" <<<"$RELEASED"; then continue; fi
             scripts/release-notes.sh "${TAG#v}" > notes.md
             FILES=()
-            if [ "$TAG" = "$GITHUB_REF_NAME" ]; then FILES=(dist/*); fi
+            if [ "$TAG" = "$GITHUB_REF_NAME" ]; then FILES=(dist/* sdist/*); fi
             LATEST=false
             if [ "$TAG" = "$HIGHEST" ]; then LATEST=true; fi
             gh release create "$TAG" "${FILES[@]}" --verify-tag --title "$TAG" \
               --notes-file notes.md --latest="$LATEST"
           done
       - uses: astral-sh/setup-uv@v10.3.2
+      # Without the sdist, which goes with the macOS wheels: publish-macos.yml says why.
       - name: Publish to PyPI
         env:
           UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
         run: uv publish --check-url https://pypi.org/simple/ ./dist/*
+
+  release-macos:
+    name: Add the macOS wheels to the GitHub release
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [release, macos]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: macos-wheels-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.whl --clobber
+
+  publish-macos:
+    name: Publish the macOS wheels
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: release-macos
+    uses: ./.github/workflows/publish-macos.yml
+    secrets: inherit
