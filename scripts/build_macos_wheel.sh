@@ -5,6 +5,11 @@
 # Apple silicon, rustup and uv, which fetches a Python that is not installed.
 set -euo pipefail
 
+# The shell of the caller must not change what is built. An empty RUSTFLAGS also makes cargo
+# pass over the flags of its config files.
+unset MACOSX_DEPLOYMENT_TARGET
+export RUSTFLAGS=
+
 python=$1
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
