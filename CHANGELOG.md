@@ -18,7 +18,7 @@ The Python API is the same as in version 0.11.0. On 34 `$MFT` files, about 790 M
 
 ### Changed
 
-- Built on [mft 0.12.0](https://github.com/omerbenamram/mft/releases/tag/v0.12.0) (it was 0.11.0). mft no longer depends on `itertools`, `rand` or `serde_json`, so the build has 88 crates in place of 97.
+- Built on [mft 0.12.0](https://github.com/omerbenamram/mft/releases/tag/v0.12.0) (it was 0.11.0). mft no longer depends on `itertools`, `rand` or `serde_json`, so `Cargo.lock` lists 88 packages in place of 97.
 
 ### Fixed
 
