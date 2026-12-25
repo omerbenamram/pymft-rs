@@ -39,6 +39,7 @@ classifiers = [
 ]
 
 [project.urls]
+Documentation = "https://dfir.omerba.dev/docs/python/mft/"
 Repository = "https://github.com/omerbenamram/pymft-rs"
 
 [project.optional-dependencies]
