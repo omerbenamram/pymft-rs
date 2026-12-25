@@ -9,6 +9,8 @@ Read an NTFS Master File Table (`$MFT`) from Python. These are the Python bindin
 pip install mft
 ```
 
+The [documentation](https://dfir.omerba.dev/docs/python/mft/) shows the common jobs, and has guides such as building a timeline.
+
 This example reads [`samples/MFT`](https://github.com/omerbenamram/pymft-rs/tree/master/samples) from this repository. Give it the path of your own `$MFT` instead.
 
 ```python
