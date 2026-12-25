@@ -8,6 +8,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-25
+
+This package now uses [mft 0.12.0](https://github.com/omerbenamram/mft/releases/tag/v0.12.0). Install it with `python -m pip install mft==0.12.0`.
+
+`PyMftParser` reads an `$MFT` whose start is wiped or damaged, when an intact record is in its first 4 MiB. Version 0.11.0 raised `RuntimeError` for such a file, so nothing of it could be read.
+
+The Python API is the same as in version 0.11.0. On 34 `$MFT` files, about 790 MB together, `entries_json()`, `entries_csv()` and `entries_bodyfile()` return the same output as version 0.11.0.
+
+### Changed
+
+- Built on [mft 0.12.0](https://github.com/omerbenamram/mft/releases/tag/v0.12.0) (it was 0.11.0). mft no longer depends on `itertools`, `rand` and `serde_json`. These three and the crates that only they needed are no longer part of the build: `Cargo.lock` has 88 crates in place of 97.
+
+### Fixed
+
+- `PyMftParser` reads an `$MFT` whose start is wiped or damaged when an intact record is in its first 4 MiB. The search for the record size stopped after 64 KiB, and the parser then raised `RuntimeError` ("could not determine MFT entry size"). A wiped record gives no entry, as a zeroed record anywhere else in the file gives none. The `full_path` of an entry whose directories are in the wiped part starts with `[Orphaned]`.
+- A data run that starts before the first cluster of the volume makes its attribute an error, as any other malformed run list does. `attribute_content` raises `RuntimeError` ("Failed to decode data runs"), and `entries_json()` leaves the attribute out and names the error in the entry's `errors`. When the attribute is the `$DATA` of the file, `file_size` and the `FileSize` column of `entries_csv()` are 0. `data_runs()` returned such a run with an `lcn_offset` near 2^64. The offset of the first run is now read as signed, as the Linux driver reads it: the run bytes `11 01 ff` gave cluster 255, and mean cluster -1.
+
 ## [0.11.0] - 2026-12-05
 
 This release adds bodyfile output and `$DATA` stream export, makes parsers and iterators safe to
