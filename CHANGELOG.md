@@ -10,20 +10,20 @@ and this project adheres to
 
 ## [0.12.0] - 2026-12-25
 
-This package now uses [mft 0.12.0](https://github.com/omerbenamram/mft/releases/tag/v0.12.0). Install it with `python -m pip install mft==0.12.0`.
+This version of the package is built on version 0.12.0 of the `mft` crate. Install it with `python -m pip install mft==0.12.0`.
 
-`PyMftParser` reads an `$MFT` whose start is wiped or damaged, when an intact record is in its first 4 MiB. Version 0.11.0 raised `RuntimeError` for such a file, so nothing of it could be read.
+`PyMftParser` now opens an `$MFT` whose start is wiped or overwritten, when an intact record is in its first 4 MiB. Version 0.11.0 raised `RuntimeError` when the first 64 KiB had none, so nothing of such a file could be read.
 
 The Python API is the same as in version 0.11.0. On 34 `$MFT` files, about 790 MB together, `entries_json()`, `entries_csv()` and `entries_bodyfile()` return the same output as version 0.11.0.
 
 ### Changed
 
-- Built on [mft 0.12.0](https://github.com/omerbenamram/mft/releases/tag/v0.12.0) (it was 0.11.0). mft no longer depends on `itertools`, `rand` and `serde_json`. These three and the crates that only they needed are no longer part of the build: `Cargo.lock` has 88 crates in place of 97.
+- Built on [mft 0.12.0](https://github.com/omerbenamram/mft/releases/tag/v0.12.0) (it was 0.11.0). mft no longer depends on `itertools`, `rand` or `serde_json`, so the build has 88 crates in place of 97.
 
 ### Fixed
 
-- `PyMftParser` reads an `$MFT` whose start is wiped or damaged when an intact record is in its first 4 MiB. The search for the record size stopped after 64 KiB, and the parser then raised `RuntimeError` ("could not determine MFT entry size"). A wiped record gives no entry, as a zeroed record anywhere else in the file gives none. The `full_path` of an entry whose directories are in the wiped part starts with `[Orphaned]`.
-- A data run that starts before the first cluster of the volume makes its attribute an error, as any other malformed run list does. `attribute_content` raises `RuntimeError` ("Failed to decode data runs"), and `entries_json()` leaves the attribute out and names the error in the entry's `errors`. When the attribute is the `$DATA` of the file, `file_size` and the `FileSize` column of `entries_csv()` are 0. `data_runs()` returned such a run with an `lcn_offset` near 2^64. The offset of the first run is now read as signed, as the Linux driver reads it: the run bytes `11 01 ff` gave cluster 255, and mean cluster -1.
+- `PyMftParser` opens an `$MFT` whose start is wiped or overwritten, when an intact record is in its first 4 MiB. The parser takes the record size from the first intact record. It looked for one in the first 64 KiB only, and then raised `RuntimeError`: "could not determine MFT entry size" for a zeroed start, and "Bad signature" for other bytes. The records of the damaged part read as such records do anywhere in a file. A zeroed record gives no entry. For a record of other bytes `entries()` raises `RuntimeError` ("Bad signature") and goes on with the next record, so pass `skip_errors=True` to read such a file in a `for` loop. The `full_path` of an entry whose directories are zeroed starts with `[Orphaned]`, and with `[Unknown]` when they are overwritten.
+- An attribute with a data run that starts before the first cluster of the volume is an error, as an attribute with any other malformed run list is. `attribute_content` raises `RuntimeError` ("Failed to decode data runs"), and `entries_json()` leaves the attribute out and names the error in the entry's `errors`. When the attribute is the `$DATA` of the file, `file_size` and the `FileSize` column of `entries_csv()` are 0. `entries_bodyfile()` and `data_streams()` take the size from the header of the attribute, and give it as before. `data_runs()` returned such a run with an `lcn_offset` near 2^64. The offset of the first run is now read as signed, as the Linux driver reads it: the run bytes `11 01 ff` gave cluster 255, and now mean cluster -1.
 
 ## [0.11.0] - 2026-12-05
 

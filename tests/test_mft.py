@@ -137,34 +137,33 @@ def test_sparse_data_run(sample_mft: Path):
     assert runs == [(0, 616124, True)]
 
 
-@pytest.fixture(params=[(0, -1), (1, -0x80_0000)], ids=["the first run", "a later run"])
-def mft_with_a_run_before_the_volume(request, sample_mft: Path) -> Path:
-    """`samples/MFT` with a run of `$MFT`'s `$DATA` that starts before the first cluster. The
-    offset of a run is signed, and counts from the start of the run before it."""
-    run, offset = request.param
-    data = bytearray(sample_mft.read_bytes())
+@pytest.fixture(params=[0, 1], ids=["the first run", "a later run"])
+def mft_with_a_run_before_the_volume(request, sample_mft: Path) -> io.BytesIO:
+    """A run of `$MFT`'s `$DATA` starts before the first cluster. The offset of a run is signed,
+    and counts from the start of the run before it."""
+    data = bytearray(sample_mft.read_bytes()[: 16 * ENTRY_SIZE])
     attribute = attribute_offset(data, 0, 0x80)
     runs = attribute + int.from_bytes(data[attribute + 0x20 : attribute + 0x22], "little")
     # Each of its runs is the byte 0x32, a length of 2 bytes and an offset of 3 bytes.
-    assert data[runs + run * 6] == 0x32
-    data[runs + run * 6 + 3 : runs + run * 6 + 6] = offset.to_bytes(3, "little", signed=True)
-    path = request.getfixturevalue("tmp_path") / "MFT"
-    path.write_bytes(data)
-    return path
+    run = runs + request.param * 6
+    assert data[run] == 0x32
+    data[run + 3 : run + 6] = (-0x80_0000).to_bytes(3, "little", signed=True)
+    return io.BytesIO(bytes(data))
 
 
-def test_a_data_run_before_the_first_cluster_is_an_error(mft_with_a_run_before_the_volume: Path):
-    # mft 0.11.0 returned cluster 16,777,215 for the first run, and one near 2^64 for the later.
-    data = attribute(PyMftParser(str(mft_with_a_run_before_the_volume)).get_entry(0), 0x80)
+def test_a_data_run_before_the_first_cluster_is_an_error(
+    mft_with_a_run_before_the_volume: io.BytesIO,
+):
+    data = attribute(PyMftParser(mft_with_a_run_before_the_volume).get_entry(0), 0x80)
 
     with pytest.raises(RuntimeError, match="Failed to decode data runs"):
         data.attribute_content
 
 
 def test_a_data_run_before_the_first_cluster_is_in_the_errors_of_the_json(
-    mft_with_a_run_before_the_volume: Path,
+    mft_with_a_run_before_the_volume: io.BytesIO,
 ):
-    entry = json.loads(next(PyMftParser(str(mft_with_a_run_before_the_volume)).entries_json()))
+    entry = json.loads(next(PyMftParser(mft_with_a_run_before_the_volume).entries_json()))
 
     assert entry["errors"] == ["Failed to decode data runs"]
     assert [a["header"]["type_code"] for a in entry["attributes"]] == [
@@ -474,8 +473,7 @@ def test_a_bad_entry_raises_and_iteration_goes_on(mft_with_a_bad_entry: Path):
 
 
 def test_an_mft_whose_start_is_wiped_is_read(sample_mft: Path):
-    # The record size comes from the first intact record of the first 4 MiB. mft 0.11.0 looked
-    # at the first 64 KiB, and raised `RuntimeError` for this file.
+    # The record size comes from the first intact record of the first 4 MiB.
     data = bytearray(sample_mft.read_bytes())
     wiped = 1024 * ENTRY_SIZE
     data[:wiped] = bytes(wiped)
