@@ -9,7 +9,8 @@ This project is published to PyPI as `mft` using `maturin` + GitHub Actions.
 ## Cut a release
 
 1. Pick the version. While on 0.x, a breaking change or a new feature bumps the minor version
-   and fixes alone bump the patch version.
+   and fixes alone bump the patch version. A release that moves to a new minor version of the
+   `mft` crate bumps the minor version too: the crate's changes reach what the parser returns.
 2. Open a `chore(release): X.Y.Z` PR. It bumps `version` in `Cargo.toml` and commits the
    refreshed `Cargo.lock` (`cargo check` updates it; CI and the `make` targets build with
    `--locked`). In `CHANGELOG.md` it adds a `## [X.Y.Z] - YYYY-MM-DD` heading directly under

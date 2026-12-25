@@ -4,6 +4,7 @@ import datetime
 import importlib.metadata
 import io
 import itertools
+import json
 import os
 import sys
 import threading
@@ -134,6 +135,42 @@ def test_sparse_data_run(sample_mft: Path):
 
     runs = [(r.lcn_offset, r.lcn_length, r.is_sparse) for r in bad.attribute_content.data_runs()]
     assert runs == [(0, 616124, True)]
+
+
+@pytest.fixture(params=[0, 1], ids=["the first run", "a later run"])
+def mft_with_a_run_before_the_volume(request, sample_mft: Path) -> io.BytesIO:
+    """A run of `$MFT`'s `$DATA` starts before the first cluster. The offset of a run is signed,
+    and counts from the start of the run before it."""
+    data = bytearray(sample_mft.read_bytes()[: 16 * ENTRY_SIZE])
+    attribute = attribute_offset(data, 0, 0x80)
+    runs = attribute + int.from_bytes(data[attribute + 0x20 : attribute + 0x22], "little")
+    # Each of its runs is the byte 0x32, a length of 2 bytes and an offset of 3 bytes.
+    run = runs + request.param * 6
+    assert data[run] == 0x32
+    data[run + 3 : run + 6] = (-0x80_0000).to_bytes(3, "little", signed=True)
+    return io.BytesIO(bytes(data))
+
+
+def test_a_data_run_before_the_first_cluster_is_an_error(
+    mft_with_a_run_before_the_volume: io.BytesIO,
+):
+    data = attribute(PyMftParser(mft_with_a_run_before_the_volume).get_entry(0), 0x80)
+
+    with pytest.raises(RuntimeError, match="Failed to decode data runs"):
+        data.attribute_content
+
+
+def test_a_data_run_before_the_first_cluster_is_in_the_errors_of_the_json(
+    mft_with_a_run_before_the_volume: io.BytesIO,
+):
+    entry = json.loads(next(PyMftParser(mft_with_a_run_before_the_volume).entries_json()))
+
+    assert entry["errors"] == ["Failed to decode data runs"]
+    assert [a["header"]["type_code"] for a in entry["attributes"]] == [
+        "StandardInformation",
+        "FileName",
+        "BITMAP",
+    ]
 
 
 def test_index_root_entries(sample_mft: Path):
@@ -433,6 +470,29 @@ def test_a_bad_entry_raises_and_iteration_goes_on(mft_with_a_bad_entry: Path):
     with pytest.raises(RuntimeError, match="signature"):
         next(entries)
     assert next(entries).entry_id == 4
+
+
+def test_an_mft_whose_start_is_wiped_is_read(sample_mft: Path):
+    # The record size comes from the first intact record of the first 4 MiB.
+    data = bytearray(sample_mft.read_bytes())
+    wiped = 1024 * ENTRY_SIZE
+    data[:wiped] = bytes(wiped)
+
+    entries = list(PyMftParser(io.BytesIO(bytes(data))).entries())
+
+    assert entries[0].entry_id == 1024
+    # Its directories were in the wiped part.
+    assert entries[0].full_path == "[Orphaned]\\monitor2.inf"
+    assert len(entries) == 12_052
+
+
+def test_an_mft_without_a_record_in_its_first_4_mib_is_an_error(sample_mft: Path):
+    data = bytearray(sample_mft.read_bytes())
+    wiped = 4096 * ENTRY_SIZE
+    data[:wiped] = bytes(wiped)
+
+    with pytest.raises(RuntimeError, match="could not determine MFT entry size"):
+        PyMftParser(io.BytesIO(bytes(data)))
 
 
 @pytest.mark.parametrize("method", ["entries", "entries_json", "entries_csv"])
