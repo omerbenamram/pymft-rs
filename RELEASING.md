@@ -17,9 +17,10 @@ This project is published to PyPI as `mft` using `maturin` + GitHub Actions.
    `## [Unreleased]`, which stays as an empty heading for the next pull request. The new section
    becomes the GitHub release's notes, and CI fails the PR without it. If the release needs a
    new `mft` crate, release that first and point the dependency at the crates.io version.
-3. Merge it when the `macos` job has passed on its last commit, or
-   `scripts/build_macos_wheels.sh` has on Omer's Mac when GitHub had no Mac for it. A macOS
-   failure after the merge keeps the version off PyPI, but its tag is spent.
+3. Merge it when its CI run has passed on its last commit. Only the run of a release builds the
+   wheels of every platform. When GitHub had no Mac for the `macos` job,
+   `scripts/build_macos_wheels.sh` on Omer's Mac stands in for it. A macOS failure after the merge
+   keeps the version off PyPI, but its tag is spent.
 
 The merge runs `.github/workflows/auto-tag.yml`. It sees a `Cargo.toml` version with no tag,
 pushes the `vX.Y.Z` tag on the merge commit, and starts `.github/workflows/ci.yml` on that tag
